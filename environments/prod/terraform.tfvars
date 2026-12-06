@@ -1,0 +1,12 @@
+environment                    = "prod"
+vpc_cidr                       = "10.30.0.0/16"
+kubernetes_version             = "1.35"
+node_instance_types            = ["m6i.large"]
+node_min_size                  = 2
+node_desired_size              = 2
+node_max_size                  = 10
+single_nat_gateway             = false
+database_instance_class        = "db.t3.medium"
+database_multi_az              = true
+database_backup_retention_days = 35
+database_deletion_protection   = true

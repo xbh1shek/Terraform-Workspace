@@ -1,31 +1,58 @@
-### Install AWS CLI 
+# AWS Terraform foundation
 
-As the first step, you need to install AWS CLI as we will use the AWS CLI (`aws configure`) command to connect Terraform with AWS in the next steps.
+This repository provides shared AWS modules and isolated `test`, `stage`, and `prod` root modules for one AWS account. Each environment has its own state key; Terraform workspaces are not used for environment separation.
 
-Follow the below link to Install AWS CLI.
+## Layout
+
+- `modules/iam`: EKS control-plane and worker-node roles
+- `modules/vpc`: public/private subnets across multiple Availability Zones, internet gateway, and NAT gateways
+- `modules/eks`: private EKS control plane and managed node group
+- `modules/ec2`: optional private EC2 instance with SSM access and no inbound rules
+- `modules/s3`: private, encrypted, versioned application bucket
+- `modules/rds`: private PostgreSQL database with managed credentials and backups
+- `environments/{test,stage,prod}`: independent root modules and backend keys
+
+## Prerequisites
+
+- Terraform 1.10 or later
+- AWS CLI configured with an identity allowed to create the listed AWS resources
+- An S3 bucket in the same AWS account for Terraform state
+
+Check the AWS identity before initializing:
+
+```powershell
+aws sts get-caller-identity
 ```
-https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html
+
+Create the state bucket before running Terraform. Enable versioning, server-side encryption, and S3 Block Public Access on it. Keep it separate from the application buckets managed by this configuration. The backend uses native S3 lock files (`use_lockfile = true`), so no DynamoDB lock table is needed.
+
+In each environment's `backend.hcl`, replace `REPLACE_WITH_TERRAFORM_STATE_BUCKET` with that bucket's name. The three files should use the same bucket and region; their state keys are intentionally different. The backend configuration is not created by this stack, avoiding a bootstrap cycle.
+
+## Initialize and review
+
+Run these commands from the repository root, substituting `test`, `stage`, or `prod` as needed:
+
+```powershell
+terraform -chdir=environments/test init -backend-config=backend.hcl
+terraform -chdir=environments/test validate
+terraform -chdir=environments/test plan
 ```
 
-### Install Terraform
+Review the plan and the account/region before applying:
 
-Next, Install Terraform using the below link.
+```powershell
+terraform -chdir=environments/test apply
 ```
-https://developer.hashicorp.com/terraform/tutorials/aws-get-started/install-cli
-```
 
-### Connect Terraform with AWS
+Do not run `apply` until the plan is reviewed. Commit each environment's `.terraform.lock.hcl` after initialization so provider versions remain repeatable.
 
-Its very easy to connect Terraform with AWS. Run `aws configure` command and provide the AWS Security credentials as shown in the video.
+## Defaults and operations
 
-### Initialize Terraform
+- EKS and RDS are reachable only through private networking. The EKS endpoint has public access disabled; use an approved network path such as a VPN, Direct Connect, or a controlled in-VPC runner for cluster administration.
+- Test and stage use two Availability Zones and one NAT gateway to limit cost. Production uses three Availability Zones and one NAT gateway per zone for availability. NAT gateways, EKS, and RDS incur ongoing AWS charges.
+- The EC2 module is disabled by default. Enable it only when a private utility instance is needed.
+- RDS creates and manages its master password in AWS Secrets Manager. The password is not placed in Terraform variables, but its secret metadata and database resources are still represented in Terraform state.
+- Database deletion protection is enabled for stage and production. Plan and disable it deliberately before a planned database replacement or destruction.
+- Update Kubernetes versions and instance sizing through the environment's `terraform.tfvars`, then review the plan. Keep secrets out of Terraform configuration and source control.
 
-Clone the repository and Run `terraform init`. This will intialize the terraform environment for you and download the modules, providers and other configuration required.
-
-### Optionally review the terraform configuration
-
-Run `terraform plan` to see the configuration it creates when executed.
-
-### Finally, Apply terraform configuation to create EKS cluster with VPC 
-
-`terraform apply`
+This is a baseline, not a complete organizational landing zone. Add account-level guardrails, centralized logging, policy checks, CI plan/apply approvals, and recovery procedures to match your operational requirements.

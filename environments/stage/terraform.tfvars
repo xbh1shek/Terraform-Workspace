@@ -1,0 +1,12 @@
+environment                    = "stage"
+vpc_cidr                       = "10.20.0.0/16"
+kubernetes_version             = "1.35"
+node_instance_types            = ["t3.medium"]
+node_min_size                  = 2
+node_desired_size              = 2
+node_max_size                  = 6
+single_nat_gateway             = true
+database_instance_class        = "db.t3.small"
+database_multi_az              = true
+database_backup_retention_days = 14
+database_deletion_protection   = true
